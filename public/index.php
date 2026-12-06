@@ -2,19 +2,10 @@
 
 declare(strict_types=1);
 
-$repoPath = __DIR__ . '/../src/ticket_repository.php';
-$allTickets = [];
+session_start();
 
-if (file_exists($repoPath)) {
-    try {
-        require_once $repoPath;
-        if (function_exists('getAllTickets')) {
-            $allTickets = getAllTickets();
-        }
-    } catch (Throwable $e) {
-        $allTickets = [];
-    }
-}
+$flash = $_SESSION['flash'] ?? null;
+unset($_SESSION['flash']);
 
 $allowedStatuses  = ['Semua', 'Open', 'Diproses', 'Selesai'];
 $allowedPrioritas = ['Semua', 'Rendah', 'Sedang', 'Tinggi'];
@@ -23,35 +14,39 @@ $statusFilter    = in_array($_GET['status'] ?? '', $allowedStatuses, true) ? $_G
 $prioritasFilter = in_array($_GET['prioritas'] ?? '', $allowedPrioritas, true) ? $_GET['prioritas'] : 'Semua';
 $keyword         = trim((string) ($_GET['q'] ?? ''));
 
-$stats = [
-    'total'    => count($allTickets),
+$repoPath        = __DIR__ . '/../src/ticket_repository.php';
+$filteredTickets = [];
+$dbError         = null;
+$stats           = [
+    'total'    => 0,
     'Open'     => 0,
     'Diproses' => 0,
     'Selesai'  => 0,
 ];
 
-foreach ($allTickets as $item) {
-    $st = $item['status'] ?? '';
-    if (isset($stats[$st])) {
-        $stats[$st]++;
-    }
-}
-
-$filteredTickets = array_values(array_filter($allTickets, static function (array $ticket) use ($statusFilter, $prioritasFilter, $keyword): bool {
-    if ($statusFilter !== 'Semua' && ($ticket['status'] ?? '') !== $statusFilter) {
-        return false;
-    }
-    if ($prioritasFilter !== 'Semua' && ($ticket['prioritas'] ?? '') !== $prioritasFilter) {
-        return false;
-    }
-    if ($keyword !== '') {
-        $haystack = mb_strtolower(($ticket['judul'] ?? '') . ' ' . ($ticket['lokasi'] ?? ''));
-        if (mb_strpos($haystack, mb_strtolower($keyword)) === false) {
-            return false;
+if (file_exists($repoPath)) {
+    try {
+        require_once $repoPath;
+        if (function_exists('getTicketStats')) {
+            $rawStats = getTicketStats();
+            $stats = [
+                'total'    => (int) ($rawStats['total'] ?? 0),
+                'Open'     => (int) ($rawStats['open_count'] ?? 0),
+                'Diproses' => (int) ($rawStats['diproses_count'] ?? 0),
+                'Selesai'  => (int) ($rawStats['selesai_count'] ?? 0),
+            ];
         }
+        if (function_exists('getAllTickets')) {
+            $filteredTickets = getAllTickets($statusFilter, $prioritasFilter, $keyword);
+        }
+    } catch (Throwable $e) {
+        http_response_code(500);
+        $dbError = 'Gagal terhubung ke database. Pastikan layanan database aktif dan konfigurasi .env sudah benar.';
     }
-    return true;
-}));
+} else {
+    http_response_code(500);
+    $dbError = 'File repository tiket tidak ditemukan.';
+}
 
 function e(?string $val): string
 {
@@ -65,7 +60,7 @@ function formatTanggalIndo(?string $raw): string
     }
     $ts = strtotime($raw);
     if ($ts === false) {
-        return e($raw);
+        return $raw;
     }
     $bulan = [
         1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
@@ -171,6 +166,25 @@ $hasActiveFilter = ($statusFilter !== 'Semua' || $prioritasFilter !== 'Semua' ||
     </header>
 
     <main class="container main-content">
+        <?php if (is_array($flash) && !empty($flash['message'])): ?>
+            <?php
+                $flashType = match ($flash['type'] ?? 'info') {
+                    'success' => 'alert-success',
+                    'error'   => 'alert-error',
+                    default   => 'alert-info',
+                };
+            ?>
+            <div class="alert-banner <?= $flashType ?>" role="status">
+                <span><?= e((string) $flash['message']) ?></span>
+            </div>
+        <?php endif; ?>
+
+        <?php if ($dbError !== null): ?>
+            <div class="alert-banner alert-error" role="alert">
+                <span><?= e($dbError) ?></span>
+            </div>
+        <?php endif; ?>
+
         <section class="stats-grid" aria-label="Ringkasan status tiket">
             <article class="stat-card">
                 <span class="stat-label">Total Tiket</span>
@@ -210,13 +224,13 @@ $hasActiveFilter = ($statusFilter !== 'Semua' || $prioritasFilter !== 'Semua' ||
                 <?php endif; ?>
 
                 <div class="field-group">
-                    <label for="q" class="sr-only">Cari judul atau lokasi</label>
+                    <label for="q" class="sr-only">Cari judul, lokasi, atau kategori</label>
                     <input
                         type="search"
                         id="q"
                         name="q"
                         value="<?= e($keyword) ?>"
-                        placeholder="Cari judul atau lokasi..."
+                        placeholder="Cari judul, lokasi, atau kategori..."
                         class="input-control"
                     >
                 </div>
@@ -247,7 +261,12 @@ $hasActiveFilter = ($statusFilter !== 'Semua' || $prioritasFilter !== 'Semua' ||
                 <span class="section-meta"><?= count($filteredTickets) ?> dari <?= (int) $stats['total'] ?> tiket</span>
             </div>
 
-            <?php if (empty($allTickets)): ?>
+            <?php if ($dbError !== null): ?>
+                <div class="empty-state">
+                    <p class="empty-title">Data tiket tidak dapat dimuat.</p>
+                    <p class="empty-desc">Periksa koneksi database lalu muat ulang halaman ini.</p>
+                </div>
+            <?php elseif ((int) $stats['total'] === 0): ?>
                 <div class="empty-state">
                     <p class="empty-title">Belum ada tiket yang tercatat.</p>
                     <p class="empty-desc">Mulai laporkan kendala fasilitas agar dapat segera ditindaklanjuti.</p>
@@ -326,11 +345,15 @@ $hasActiveFilter = ($statusFilter !== 'Semua' || $prioritasFilter !== 'Semua' ||
     <script>
         (function () {
             var btn = document.getElementById('themeToggle');
+            if (!btn) return;
             var label = btn.querySelector('.theme-label');
 
             function syncLabel() {
                 var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-                label.textContent = isDark ? 'Mode Terang' : 'Mode Gelap';
+                if (label) {
+                    label.textContent = isDark ? 'Mode Terang' : 'Mode Gelap';
+                }
+                btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
             }
 
             syncLabel();

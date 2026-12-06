@@ -11,7 +11,12 @@ CREATE TABLE IF NOT EXISTS tickets (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
-INSERT INTO tickets (judul, lokasi, kategori, prioritas, deskripsi, lampiran, status) VALUES
-('AC tidak dingin', 'Lab Komputer 1', 'AC', 'Tinggi', 'AC bagian belakang hanya keluar angin dan mulai meneteskan air.', NULL, 'Open'),
-('Proyektor buram', 'Ruang Kelas 204', 'Proyektor', 'Sedang', 'Tampilan layar redup dan kabel HDMI sering lepas sendiri.', NULL, 'Diproses'),
-('Kran wastafel bocor', 'Toilet Lantai 1', 'Toilet', 'Rendah', 'Kran sisi kanan tidak bisa tertutup rapat.', NULL, 'Selesai');
+INSERT INTO tickets (judul, lokasi, kategori, prioritas, deskripsi, lampiran, status)
+SELECT seed.judul, seed.lokasi, seed.kategori, seed.prioritas, seed.deskripsi, seed.lampiran, seed.status
+FROM (
+    VALUES
+        ('AC tidak dingin', 'Lab Komputer 1', 'AC', 'Tinggi', 'AC bagian belakang hanya keluar angin dan mulai meneteskan air.', NULL::TEXT, 'Open'),
+        ('Proyektor buram', 'Ruang Kelas 204', 'Proyektor', 'Sedang', 'Tampilan layar redup dan kabel HDMI sering lepas sendiri.', NULL::TEXT, 'Diproses'),
+        ('Kran wastafel bocor', 'Toilet Lantai 1', 'Toilet', 'Rendah', 'Kran sisi kanan tidak bisa tertutup rapat.', NULL::TEXT, 'Selesai')
+) AS seed(judul, lokasi, kategori, prioritas, deskripsi, lampiran, status)
+WHERE NOT EXISTS (SELECT 1 FROM tickets);
