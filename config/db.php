@@ -33,14 +33,20 @@ function getDbConnection(): PDO
     }
 
     loadLocalEnv(__DIR__ . '/../.env');
+    date_default_timezone_set(getenv('APP_TIMEZONE') ?: 'Asia/Jakarta');
 
-    $host = getenv('DB_HOST') ?: '';
-    $port = getenv('DB_PORT') ?: '5432';
-    $name = getenv('DB_NAME') ?: 'postgres';
-    $user = getenv('DB_USER') ?: '';
-    $pass = getenv('DB_PASS') ?: '';
+    $host    = getenv('DB_HOST') ?: '';
+    $port    = getenv('DB_PORT') ?: '5432';
+    $name    = getenv('DB_NAME') ?: 'postgres';
+    $user    = getenv('DB_USER') ?: '';
+    $pass    = getenv('DB_PASS') ?: '';
+    $sslMode = getenv('DB_SSLMODE') ?: 'prefer';
 
-    $dsn = "pgsql:host={$host};port={$port};dbname={$name};sslmode=require";
+    if ($host === '' || $user === '') {
+        throw new RuntimeException('Konfigurasi database belum lengkap (DB_HOST / DB_USER kosong).');
+    }
+
+    $dsn = "pgsql:host={$host};port={$port};dbname={$name};sslmode={$sslMode}";
 
     try {
         $pdo = new PDO($dsn, $user, $pass, [
@@ -50,6 +56,7 @@ function getDbConnection(): PDO
         ]);
         return $pdo;
     } catch (PDOException $e) {
-        die('Koneksi database gagal: ' . $e->getMessage());
+        error_log('SIMPELFAS DB connection failed: ' . $e->getMessage());
+        throw new RuntimeException('Koneksi database gagal.', 0, $e);
     }
 }

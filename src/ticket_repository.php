@@ -19,8 +19,9 @@ function getAllTickets(?string $status = null, ?string $prioritas = null, ?strin
     }
 
     if ($keyword !== null && trim($keyword) !== '') {
-        $sql .= ' AND (judul ILIKE :keyword OR lokasi ILIKE :keyword OR kategori ILIKE :keyword)';
-        $params[':keyword'] = '%' . trim($keyword) . '%';
+        $escapedKeyword = str_replace(['\\', '%', '_'], ['\\\\', '\\%', '\\_'], trim($keyword));
+        $sql .= " AND (judul ILIKE :keyword ESCAPE '\\' OR lokasi ILIKE :keyword ESCAPE '\\' OR kategori ILIKE :keyword ESCAPE '\\')";
+        $params[':keyword'] = '%' . $escapedKeyword . '%';
     }
 
     $sql .= ' ORDER BY created_at DESC';
@@ -41,7 +42,13 @@ function getTicketStats(): array
                 COUNT(*) FILTER (WHERE status = 'Selesai') AS selesai_count
             FROM tickets";
 
-    return $pdo->query($sql)->fetch();
+    $row = $pdo->query($sql)->fetch() ?: [];
+    return [
+        'total'          => (int) ($row['total'] ?? 0),
+        'open_count'     => (int) ($row['open_count'] ?? 0),
+        'diproses_count' => (int) ($row['diproses_count'] ?? 0),
+        'selesai_count'  => (int) ($row['selesai_count'] ?? 0),
+    ];
 }
 
 function getTicketById(int $id): ?array
@@ -92,15 +99,18 @@ function updateTicketStatus(int $id, string $status): bool
         'UPDATE tickets SET status = :status, updated_at = NOW() WHERE id = :id'
     );
 
-    return $stmt->execute([
+    $executed = $stmt->execute([
         ':status' => $status,
         ':id'     => $id,
     ]);
+
+    return $executed && $stmt->rowCount() > 0;
 }
 
 function deleteTicket(int $id): bool
 {
     $pdo = getDbConnection();
     $stmt = $pdo->prepare('DELETE FROM tickets WHERE id = :id');
-    return $stmt->execute([':id' => $id]);
+    $executed = $stmt->execute([':id' => $id]);
+    return $executed && $stmt->rowCount() > 0;
 }

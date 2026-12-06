@@ -134,7 +134,7 @@ function deleteSafeAttachment(?string $lampiran): string
     }
 
     $uploadsPrefix = rtrim($uploadsDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-    if (!str_starts_with($targetPath, $uploadsPrefix) || !is_file($targetPath)) {
+    if (!str_starts_with($targetPath, $uploadsPrefix) || !is_file($targetPath) || basename($targetPath) === '.gitkeep') {
         return 'missing';
     }
 

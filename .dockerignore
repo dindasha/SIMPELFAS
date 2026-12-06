@@ -1,0 +1,11 @@
+.git
+.gitignore
+.env
+.env.example
+.DS_Store
+Thumbs.db
+README.md
+Dockerfile
+compose.yaml
+public/uploads/*
+!public/uploads/.gitkeep

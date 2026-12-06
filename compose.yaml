@@ -1,0 +1,40 @@
+services:
+  web:
+    build: .
+    container_name: simpelfas-web
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8080}:80"
+    environment:
+      DB_HOST: ${DB_HOST:-db}
+      DB_PORT: ${DB_PORT:-5432}
+      DB_NAME: ${DB_NAME:-simpelfas}
+      DB_USER: ${DB_USER:-simpelfas}
+      DB_PASS: ${DB_PASS:-simpelfas123}
+      DB_SSLMODE: ${DB_SSLMODE:-prefer}
+    volumes:
+      - uploads_data:/var/www/html/public/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+  db:
+    image: postgres:16-alpine
+    container_name: simpelfas-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-simpelfas}
+      POSTGRES_USER: ${DB_USER:-simpelfas}
+      POSTGRES_PASSWORD: ${DB_PASS:-simpelfas123}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-simpelfas} -d ${DB_NAME:-simpelfas}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:
+  uploads_data:

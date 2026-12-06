@@ -26,7 +26,7 @@ function formatTanggalLengkap(?string $raw): string
     }
     $ts = strtotime($raw);
     if ($ts === false) {
-        return e($raw);
+        return $raw;
     }
     $bulan = [
         1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
@@ -86,14 +86,14 @@ function resolveSafeAttachment(?string $lampiran): ?array
     }
 
     $uploadsPrefix = rtrim($uploadsDir, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR;
-    if (!str_starts_with($targetPath, $uploadsPrefix) || !is_file($targetPath)) {
+    $filename      = basename($targetPath);
+    if (!str_starts_with($targetPath, $uploadsPrefix) || !is_file($targetPath) || $filename === '.gitkeep') {
         return [
             'exists'   => false,
             'filename' => basename($normalized),
         ];
     }
 
-    $filename = basename($targetPath);
     $ext      = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
     $size     = filesize($targetPath);
 
@@ -113,14 +113,17 @@ $ticket = null;
 $notFoundMessage = null;
 
 if ($ticketId === false || $ticketId === null || $ticketId <= 0) {
+    http_response_code(400);
     $notFoundMessage = 'ID tiket tidak valid.';
 } else {
     try {
         $ticket = getTicketById($ticketId);
         if ($ticket === null) {
+            http_response_code(404);
             $notFoundMessage = 'Tiket dengan ID #' . $ticketId . ' tidak ditemukan.';
         }
     } catch (Throwable $e) {
+        http_response_code(500);
         $notFoundMessage = 'Gagal memuat data tiket dari database.';
     }
 }
@@ -534,7 +537,7 @@ if ($ticket !== null) {
                                     <div class="attachment-meta">
                                         <span class="attachment-name"><?= e($attachment['filename']) ?></span>
                                         <span class="attachment-size">
-                                            <?= strtoupper(e($attachment['ext'])) ?> &middot; <?= e(formatBytes((int) $attachment['size'])) ?>
+                                            <?= e(strtoupper($attachment['ext'])) ?> &middot; <?= e(formatBytes((int) $attachment['size'])) ?>
                                         </span>
                                     </div>
                                     <div class="form-actions">
@@ -638,7 +641,10 @@ if ($ticket !== null) {
 
             function syncLabel() {
                 var isDark = document.documentElement.getAttribute('data-theme') === 'dark';
-                label.textContent = isDark ? 'Mode Terang' : 'Mode Gelap';
+                if (label) {
+                    label.textContent = isDark ? 'Mode Terang' : 'Mode Gelap';
+                }
+                btn.setAttribute('aria-pressed', isDark ? 'true' : 'false');
             }
 
             syncLabel();
